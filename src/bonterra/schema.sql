@@ -67,3 +67,9 @@ BEGIN
   WHERE NEW.status = 'Approved'
     AND NEW.amount_cents > (SELECT available_cents FROM fund_summary WHERE fund_id = NEW.fund_id);
 END;
+
+CREATE TRIGGER no_edits BEFORE UPDATE OF
+  id, nonprofit_id, participant_id, fund_id, purpose, amount_cents, created_by, created_at ON assistance_requests
+BEGIN
+  SELECT RAISE(ABORT, 'INVALID_STATE: a submitted request cannot be edited.');
+END;

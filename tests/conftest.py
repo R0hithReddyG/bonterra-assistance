@@ -40,10 +40,10 @@ class Desk:
         return self.manager.db.execute("SELECT * FROM assistance_requests").fetchall()
 
     @contextmanager
-    def refused(self, code):
+    def refused(self, code, detail=""):
         """The action must fail with this code and change nothing (FIN-004)."""
         before = self.rows()
-        with pytest.raises(ServiceError, match=f"^{code}: "):
+        with pytest.raises(ServiceError, match=f"^{code}: .*{detail}"):
             yield
         assert self.rows() == before
 

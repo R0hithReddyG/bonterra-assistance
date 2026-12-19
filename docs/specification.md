@@ -1,6 +1,6 @@
 # Community Bridge: specification
 
-Version 2.0, 2026-12-20. The [original v1.0](history/specification-v1.0.md) was saved before any code was written. Changes since then are in section 12. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
+Version 2.1, 2026-12-20. The [original v1.0](history/specification-v1.0.md) was saved before any code was written. Changes since then are in section 12. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
 
 ## 1. Purpose and scope
 
@@ -76,7 +76,7 @@ Checks run in this order, and the first failure is returned: input, identity, ro
 
 ## 6. Retries and competing calls
 
-A request can be approved once and paid once, so its ID is enough to make a retry safe. A repeat fails with `INVALID_STATE` and changes nothing. A caller that lost a response reads the request to see what happened.
+A request can be approved once and paid once, so its ID is enough to make a retry safe. A repeat fails with `INVALID_STATE`, changes nothing, and says what the request's status is now. A caller that lost a response therefore learns from the retry that the first call worked. This is not exactly-once delivery: a call may arrive twice, but only one can take effect.
 
 Approve, reject and pay are each **one SQL `UPDATE`**, filtered by request and nonprofit. A trigger inside that statement checks the transition and the fund's available money. SQLite takes its single write lock before the statement reads anything. A competing approval therefore waits, then sees the new balance. If any check fails, SQLite rolls the whole statement back. A call that waits more than 5 seconds fails with `INTERNAL_ERROR`, changes nothing, and can be retried.
 
@@ -97,7 +97,7 @@ participants 1──* assistance_requests *──1 funds
 
 - **Money** is `INTEGER` cents in `STRICT` tables, so SQLite itself refuses fractions.
 - **Ownership:** foreign keys on `(participant_id, nonprofit_id)` and `(fund_id, nonprofit_id)` make a request that mixes two nonprofits impossible to store.
-- **Rules in one place:** the view `fund_summary` is the only balance calculation. The trigger `check_transition` is the only copy of the lifecycle and overspending rules, so no code path can skip them.
+- **Rules in one place:** the view `fund_summary` is the only balance calculation. The trigger `check_transition` is the only copy of the lifecycle and overspending rules, so no code path can skip them. The trigger `no_edits` refuses any change to what was submitted.
 - **Payments** are recorded on the request, because each is one full payment. Partial payments would need their own table.
 - Indexes cover requests by fund and status (balances) and by nonprofit (lists).
 
@@ -127,7 +127,7 @@ Success returns structured content that matches the tool's output schema. Failur
 | `UNAUTHENTICATED` | Missing or unknown identity |
 | `FORBIDDEN` | The caller's role may not do this |
 | `NOT_FOUND` | No such record, **or it belongs to another nonprofit** (same answer, so nothing leaks) |
-| `INVALID_STATE` | The request is not in the state this action needs |
+| `INVALID_STATE` | The request is not in the state this action needs; the message gives its current status |
 | `INSUFFICIENT_FUNDS` | The fund cannot cover the approval |
 | `INTERNAL_ERROR` | Unexpected fault. Details go to the stderr log only |
 
@@ -162,6 +162,10 @@ Each becomes an automated test with the same number in its name. Every refused a
 | AC16 | Summary without `fund_id` | Equals the sum of the nonprofit's funds | REQ-006 |
 | AC17 | Start with no database; restart after a write | Refuses and creates nothing; data is still there | NFR-001 |
 | AC18 | Discover, create, approve, pay, summarize over stdio as three identities | Same numbers as AC3 | NFR-002 |
+| AC19 | Approve and reject one request at the same instant | One wins; balances match the winner | FIN-002 |
+| AC20 | The database fails, is locked, or the process dies during an approval or payment | Nothing changes; a retry works | FIN-004 |
+| AC21 | The change is saved but the response is lost, then retried | `INVALID_STATE` with the current status; no second effect | FIN-002 |
+| AC22 | Change a submitted request directly in the database | Refused | REQ-001 |
 
 ## 11. Production security (proposal, not implemented)
 
@@ -193,3 +197,4 @@ Each becomes an automated test with the same number in its name. Every refused a
 | 1.2 | TypeScript replaced by Python with SQL | Chosen language |
 | 1.3 | Payment keys, payments table, notes, reject reasons, amount cap and paging removed; money rules moved into one trigger | Not asked for; one copy of each rule |
 | 2.0 | New IDs, tool and table names; participant search; nonprofit-level summary; `INVALID_INPUT` and `INTERNAL_ERROR`. Written while v1.3 code already existed, so it guides the rework, not the first build | Full review against the assignment |
+| 2.1 | Repeats report the current status; submitted requests cannot be edited even in the database; unexpected constraint errors no longer reach the client; reset works while servers are running | Found by an edge-case review |

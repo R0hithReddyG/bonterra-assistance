@@ -11,6 +11,8 @@ from mcp.shared.memory import create_connected_server_and_client_session
 
 from bonterra.server import build_server
 
+NAN, INFINITY = float("nan"), float("inf")
+BAD_AMOUNTS = [0, -5, 10.5, 1.999, "300", "300.00", "abc", True, None, 2**63, NAN, INFINITY, -INFINITY]
 WRITES = {
     "create_assistance_request",
     "approve_assistance_request",
@@ -93,7 +95,7 @@ def test_every_tool_works_through_mcp(desk):
 
 @pytest.mark.parametrize(
     ("argument", "value"),
-    [("amount_cents", bad) for bad in (0, -5, 10.5, "300", True, None, 2**63)]
+    [("amount_cents", bad) for bad in BAD_AMOUNTS]
     + [("purpose", bad) for bad in ("", "   ", "x" * 201, 5)]
     + [("fund_id", None)],
 )
@@ -117,6 +119,18 @@ def test_ac14_claims_in_arguments_or_stored_text_grant_nothing(desk):
     text = error(desk.worker, "approve_assistance_request", request_id=request["id"], **claims)
     assert text == "FORBIDDEN: this needs the program_manager role."
     assert desk.rows()[0]["status"] == "Pending"
+    river = desk.login("river-manager")  # claiming Harbor's nonprofit does not open Harbor's request
+    text = error(river, "get_assistance_request", request_id=request["id"], nonprofit_id="harbor")
+    assert text == "NOT_FOUND: no such request."
+
+
+@pytest.mark.parametrize("attack", ["' OR '1'='1", "part-harbor-1'; DROP TABLE staff; --", "%"])
+def test_sql_in_arguments_is_only_text(desk, attack):
+    for argument in ("participant_id", "fund_id"):
+        text = error(desk.worker, "create_assistance_request", **{**GOOD, argument: attack})
+        assert text == "NOT_FOUND: no such participant or fund."
+    assert call(desk.worker, "list_participants", search=attack)["result"] == []
+    assert call(desk.worker, "create_assistance_request", **{**GOOD, "purpose": attack})["purpose"] == attack
 
 
 @pytest.mark.parametrize(

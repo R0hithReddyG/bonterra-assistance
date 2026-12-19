@@ -8,6 +8,7 @@ Python, SQLite and the official MCP SDK. All data is synthetic.
 | [Specification](docs/specification.md) | Requirements, rules, tools, security, open questions, revisions ([original v1.0](docs/history/specification-v1.0.md)) |
 | [Implementation plan](docs/implementation_plan.md) | Design decisions, tasks and gates, delegating to an AI agent |
 | [Requirement traceability](docs/requirement_traceability.md) | Requirement to code to test, actual results, competing approvals |
+| [Edge cases](docs/edge_cases.md) | Each edge case, its test, and results per category |
 | [AI workflow](docs/ai_workflow.md) | Three examples with evidence |
 | [Limitations](docs/limitations.md) | Time spent, known limits, next priorities |
 

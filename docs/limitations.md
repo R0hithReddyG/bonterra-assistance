@@ -4,16 +4,16 @@
 
 | | |
 |---|---|
-| AI working time, from the session log | about 45 minutes |
+| AI working time, from the session log | about 75 minutes |
 | Human active time (reading, prompting, reviewing) | 1 to 2 hours, my estimate |
 
-Together that is under the three-hour limit.
+The first complete version took about 45 of the AI minutes. The edge-case review and its fixes came after it.
 
 ## Known limitations
 
 - **Identity is selected, not proven.** Whoever starts the server chooses who they are. Section 11 of the specification describes the production design.
 - **The overspending guarantee relies on SQLite** allowing one writer at a time. Another database needs the fund row locked during approval.
-- **A busy database fails after 5 seconds** with `INTERNAL_ERROR`. Nothing changes and a retry works (checked by hand, not in the test suite).
+- **A busy database fails after 5 seconds** with `INTERNAL_ERROR`. Nothing changes and a retry works. There is no automatic retry.
 - **A retried submission creates a second Pending request.** It reserves nothing, and a manager can reject it.
 - **Lists are not paged.** Fine for this data, not for thousands of requests.
 - **Refused attempts are not recorded.** Each request keeps who created, decided and paid it, and when.

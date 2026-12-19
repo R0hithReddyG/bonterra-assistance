@@ -54,3 +54,53 @@ def test_database_itself_refuses_amounts_that_are_not_positive_whole_cents(desk,
     with pytest.raises(sqlite3.IntegrityError):
         desk.worker.create_assistance_request("part-harbor-1", "fund-harbor-rent", "May rent", cents)
     assert desk.rows() == []
+
+
+def test_one_cent_is_the_smallest_request(desk):
+    desk.request("Approved", 1)
+    assert desk.balance() == (1, 0, 999_999)
+
+
+def test_pending_requests_may_exceed_the_fund_but_approvals_may_not(desk):
+    requests = [desk.request("Pending", 20_000, TRANSIT) for _ in range(5)]  # $1,000 asked of $500
+    assert desk.balance(TRANSIT) == (0, 0, 50_000)
+    for request_id in requests[:2]:
+        desk.manager.approve_assistance_request(request_id)
+    for request_id in requests[2:] * 2:  # trying again does not help either
+        with desk.refused("INSUFFICIENT_FUNDS"):
+            desk.manager.approve_assistance_request(request_id)
+    assert desk.balance(TRANSIT) == (40_000, 0, 10_000)
+
+
+def add_fund(desk, cents):
+    desk.manager.db.execute("INSERT INTO funds VALUES ('new', 'harbor', 'New fund', ?)", (cents,))
+
+
+def test_a_fund_with_no_allocation_approves_nothing(desk):
+    add_fund(desk, 0)
+    request_id = desk.request("Pending", 1, "new")
+    with desk.refused("INSUFFICIENT_FUNDS"):
+        desk.manager.approve_assistance_request(request_id)
+
+
+def test_huge_amounts_stay_exact_to_the_cent(desk):
+    huge = 2**53 + 1  # the first whole number a float cannot hold
+    add_fund(desk, huge + 1)
+    request_id = desk.request("Approved", huge, "new")
+    assert desk.balance("new") == (huge, 0, 1)
+    desk.finance.record_payment(request_id)
+    assert desk.balance("new") == (0, huge, 1)
+    assert desk.manager.get_funding_summary()["paid_cents"] == huge
+
+
+def test_uneven_amounts_add_up_to_exactly_the_allocation(desk):
+    committed = paid = 0
+    for number, cents in enumerate([1, 33, 3_333, 14_286, 32_347]):  # $500.00 in total
+        request_id = desk.request("Approved", cents, TRANSIT)
+        committed += cents
+        assert desk.balance(TRANSIT) == (committed, paid, 50_000 - committed - paid)
+        if number % 2:
+            desk.finance.record_payment(request_id)
+            committed, paid = committed - cents, paid + cents
+            assert desk.balance(TRANSIT) == (committed, paid, 50_000 - committed - paid)
+    assert desk.balance(TRANSIT)[2] == 0
