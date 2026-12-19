@@ -2,6 +2,8 @@
 
 import pytest
 
+from bonterra.service import ServiceError
+
 CREATE = ("create_assistance_request", "part-harbor-1", "fund-harbor-rent", "rent", 100)
 
 
@@ -68,3 +70,12 @@ def test_ac12_missing_or_unknown_identity_is_refused(desk, staff_id):
         stranger.list_funds()
     with desk.refused("UNAUTHENTICATED"):
         stranger.create_assistance_request(*CREATE[1:])
+
+
+def test_ac11_guessing_an_id_does_not_reveal_whether_it_exists(desk):
+    river, messages = desk.login("river-manager"), []
+    for request_id in (desk.request(), 999):  # Harbor's real request, and one that does not exist
+        with pytest.raises(ServiceError) as refusal:
+            river.get_assistance_request(request_id)
+        messages.append(str(refusal.value))
+    assert messages[0] == messages[1]

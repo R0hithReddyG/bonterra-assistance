@@ -33,7 +33,7 @@ def test_ac4_ac5_only_the_allowed_transitions_work(desk, status, action):
     if (status, action) in ALLOWED:
         assert ACTIONS[action](desk, request_id)["status"] == ALLOWED[status, action]
     else:
-        with desk.refused("INVALID_STATE"):
+        with desk.refused("INVALID_STATE", f"This request is {status}."):  # a retry learns what happened
             ACTIONS[action](desk, request_id)
 
 

@@ -80,8 +80,11 @@ class Service:
                 " WHERE id = ? AND nonprofit_id = ?",
                 (status, staff["id"], request_id, staff["nonprofit_id"]),
             )
-        except sqlite3.IntegrityError as error:  # raised by the trigger, already '<CODE>: <message>'
-            raise ServiceError(str(error)) from None
+        except sqlite3.IntegrityError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_TRIGGER:
+                raise  # not one of our rules, so not safe to show
+            current = self.get_assistance_request(request_id)["status"]  # tells a retry what happened
+            raise ServiceError(f"{error} This request is {current}.") from None
         return self.get_assistance_request(request_id)  # NOT_FOUND if the UPDATE matched nothing
 
     def list_participants(self, search: str = "") -> list[Participant]:

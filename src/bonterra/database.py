@@ -19,9 +19,10 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def reset(path: Path) -> None:
-    """Delete the database and rebuild it with seed data."""
-    for old in (path, Path(f"{path}-journal")):
-        old.unlink(missing_ok=True)
+    """Empty the database and rebuild it with seed data. Done in place, so running servers can stay connected."""
     db = sqlite3.connect(path)
+    db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE)
+    db.execute("VACUUM")  # with the flag above, this erases everything
+    db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
     db.executescript((HERE / "schema.sql").read_text() + (HERE / "seed.sql").read_text())
     db.close()

@@ -37,6 +37,8 @@ async def call(session: ClientSession, tool: str, **arguments) -> dict:
     rows = result.structuredContent.get("result", [result.structuredContent])
     for row in rows:
         print("  " + ", ".join(f"{key}={value}" for key, value in row.items() if value is not None))
+    if not rows:
+        print("  (none)")
     return result.structuredContent
 
 
