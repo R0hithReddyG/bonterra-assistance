@@ -11,7 +11,10 @@ def writes(desk):
     pending, approved = desk.request("Pending"), desk.request("Approved")
     return {
         "case_worker": [CREATE],
-        "program_manager": [("approve_assistance_request", pending), ("reject_assistance_request", pending)],
+        "program_manager": [
+            ("approve_assistance_request", pending),
+            ("reject_assistance_request", pending, "Not eligible"),
+        ],
         "finance": [("record_payment", approved)],
     }
 
@@ -44,7 +47,7 @@ def test_ac11_another_nonprofits_records_look_missing(desk):
     for staff, tool, *args in [
         ("manager", "get_assistance_request", pending),
         ("manager", "approve_assistance_request", pending),
-        ("manager", "reject_assistance_request", pending),
+        ("manager", "reject_assistance_request", pending, "Not eligible"),
         ("manager", "get_funding_summary", "fund-harbor-rent"),
         ("finance", "record_payment", approved),
         ("caseworker", "create_assistance_request", "part-river-1", "fund-harbor-rent", "rent", 100),

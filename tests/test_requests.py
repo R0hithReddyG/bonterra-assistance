@@ -1,10 +1,12 @@
 """Creating requests and moving them through the lifecycle."""
 
+import sqlite3
+
 import pytest
 
 ACTIONS = {
     "approve": lambda desk, request_id: desk.manager.approve_assistance_request(request_id),
-    "reject": lambda desk, request_id: desk.manager.reject_assistance_request(request_id),
+    "reject": lambda desk, request_id: desk.manager.reject_assistance_request(request_id, "Not eligible"),
     "pay": lambda desk, request_id: desk.finance.record_payment(request_id),
 }
 ALLOWED = {("Pending", "approve"): "Approved", ("Pending", "reject"): "Rejected", ("Approved", "pay"): "Paid"}
@@ -35,6 +37,21 @@ def test_ac4_ac5_only_the_allowed_transitions_work(desk, status, action):
     else:
         with desk.refused("INVALID_STATE", f"This request is {status}."):  # a retry learns what happened
             ACTIONS[action](desk, request_id)
+
+
+def test_ac23_every_role_can_read_why_a_request_was_rejected(desk):
+    rejected, paid = desk.request("Rejected"), desk.request("Paid")
+    for staff in (desk.worker, desk.manager, desk.finance):
+        assert staff.get_assistance_request(rejected)["reject_reason"] == "Not eligible"
+        assert staff.get_assistance_request(paid)["reject_reason"] is None
+
+
+@pytest.mark.parametrize("change", ["status = 'Rejected'", "status = 'Approved', reject_reason = 'why'"])
+def test_ac23_the_database_ties_a_reason_to_every_rejection_and_nothing_else(desk, change):
+    desk.request()
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        desk.manager.db.execute(f"UPDATE assistance_requests SET {change}")
+    assert desk.rows()[0]["status"] == "Pending"
 
 
 def test_decision_and_payment_record_who_did_them(desk):
