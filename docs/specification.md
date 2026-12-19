@@ -1,6 +1,6 @@
 # Community Bridge: specification
 
-Version 2.1, 2026-12-20. The [original v1.0](history/specification-v1.0.md) was saved before any code was written; section 12 lists what changed and why. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
+Version 2.2, 2026-12-20. The [original v1.0](history/specification-v1.0.md) was saved before any code was written; section 12 lists what changed and why. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
 
 ## 1. Purpose and scope
 
@@ -16,7 +16,7 @@ Community Bridge pays for emergency rent, utilities and transportation from gran
 |---|---|
 | REQ-001 | A case worker submits a request: participant, fund, purpose, amount. It starts as Pending and reserves nothing. |
 | REQ-002 | A program manager approves a Pending request, which reserves its full amount. |
-| REQ-003 | A program manager rejects a Pending request. Funding is unchanged. |
+| REQ-003 | A program manager rejects a Pending request and must say why. The reason is kept with the request. Funding is unchanged. |
 | REQ-004 | Finance records one full payment of an Approved request. The amount moves from committed to paid. |
 | REQ-005 | Staff retrieve requests and their statuses. |
 | REQ-006 | Staff retrieve funding summaries, for one fund or the whole nonprofit. |
@@ -57,7 +57,7 @@ Balances are calculated from the requests, never stored. Changing a request's st
 The first failure is returned, in this order: input, identity, role, ownership, state, funds.
 
 - `amount_cents` and `request_id`: whole numbers above 0 that fit 64 bits. `10.5` and `"300"` are refused.
-- `purpose`: 1 to 200 characters after trimming.
+- `purpose` and `reason`: 1 to 200 characters after trimming.
 - Participant and fund must exist in the caller's nonprofit.
 
 ## 6. Retries and competing calls
@@ -74,10 +74,11 @@ Approve, reject and pay are each **one SQL `UPDATE`**. A trigger inside it check
 | `staff` | `id` (the fixture identity), `nonprofit_id`, `name`, `role` |
 | `participants` | `id`, `nonprofit_id`, `name` |
 | `funds` | `id`, `nonprofit_id`, `name`, `allocation_cents` (>= 0) |
-| `assistance_requests` | `id`, `nonprofit_id`, `participant_id`, `fund_id`, `purpose`, `amount_cents` (> 0), `status`, `created_by/at`, `decided_by/at`, `paid_by/at` |
+| `assistance_requests` | `id`, `nonprofit_id`, `participant_id`, `fund_id`, `purpose`, `amount_cents` (> 0), `status`, `created_by/at`, `decided_by/at`, `reject_reason`, `paid_by/at` |
 
 - **Money** is `INTEGER` cents in `STRICT` tables, so SQLite itself refuses fractions.
 - **Ownership:** foreign keys on `(participant_id, nonprofit_id)` and `(fund_id, nonprofit_id)` make a request that mixes two nonprofits impossible to store.
+- **Reasons:** a `CHECK` makes `reject_reason` present on every Rejected request and absent on all others.
 - **One copy of each rule:** the view `fund_summary` calculates balances, and the triggers `check_transition` and `no_edits` hold the lifecycle, overspending and no-editing rules.
 
 ## 8. MCP interface
@@ -91,14 +92,14 @@ Approve, reject and pay are each **one SQL `UPDATE`**. A trigger inside it check
 | `get_assistance_request` | any | `request_id` | Request | One request |
 | `create_assistance_request` | case_worker | `participant_id`, `fund_id`, `purpose`, `amount_cents` | Request | Adds a Pending request |
 | `approve_assistance_request` | program_manager | `request_id` | Request | Reserves the amount |
-| `reject_assistance_request` | program_manager | `request_id` | Request | Closes it; funding unchanged |
+| `reject_assistance_request` | program_manager | `request_id`, `reason` | Request | Closes it and keeps the reason; funding unchanged |
 | `record_payment` | finance | `request_id` | Request | Committed becomes paid |
 
 The first five change nothing and are marked read-only.
 
 - **Participant:** `id, name`
 - **Funding:** `fund_id` (null for the whole nonprofit), `name, allocation_cents, committed_cents, paid_cents, available_cents`
-- **Request:** `id, participant_id, fund_id, purpose, amount_cents, status, created_by, created_at, decided_by, decided_at, paid_by, paid_at`
+- **Request:** `id, participant_id, fund_id, purpose, amount_cents, status, created_by, created_at, decided_by, decided_at, paid_by, paid_at`, and `reject_reason` (null unless Rejected)
 
 Failure returns `isError: true` with the text `<CODE>: <message>`:
 
@@ -147,6 +148,7 @@ Each has an automated test with the same number in its name. Every refused actio
 | AC20 | The database fails, is locked, or the process dies during an approval or payment | Nothing changes; a retry works |
 | AC21 | The change is saved but the response is lost, then retried | `INVALID_STATE` with the current status |
 | AC22 | Change a submitted request directly in the database | Refused |
+| AC23 | Reject with a reason; with none, a blank one, or over 200 characters | Every role can read the reason; otherwise `INVALID_INPUT`, still Pending |
 
 ## 11. Production security (proposal, not implemented)
 
@@ -164,7 +166,7 @@ Today one fixture identity per server process comes from an environment variable
 | Q1 | Can one person hold several roles or work for several nonprofits? | No: one role, one nonprofit |
 | Q2 | Should a retried payment return the original result instead of an error? | An error, since a payment "can succeed only once" |
 | Q3 | A retried submission creates a second Pending request. Is that acceptable? | Yes: it reserves nothing and can be rejected |
-| Q4 | Must a rejection carry a reason? | No |
+| Q4 | Must a rejection carry a reason? | Yes, as free text (2.2) |
 | Q5 | Should purpose be a fixed list, for reporting? | Free text |
 | Q6 | Do funds expire, or have a limit per request or participant? | No |
 | Q7 | How do managers find requests to review? The brief names no list tool. | `list_assistance_requests`, the one tool we added |
@@ -177,3 +179,4 @@ Today one fixture identity per server process comes from an environment variable
 | 1.3 | Payment keys, payments table, notes, reject reasons, amount cap and paging removed; money rules moved into one trigger | Not asked for; one copy of each rule |
 | 2.0 | New IDs, tool and table names; participant search; nonprofit summary; two error codes. Written while v1.3 code existed, so it guided a rework | Full review against the assignment |
 | 2.1 | Repeats report the current status; the database refuses edits; unexpected constraint errors no longer reach the client; reset works while servers run | Found by an edge-case review |
+| 2.2 | A rejection must carry a reason (REQ-003, AC23). An existing database must be reset once, because there are no migrations | Requirement change: Q4 answered yes |
