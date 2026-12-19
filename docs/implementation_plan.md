@@ -21,8 +21,8 @@ MCP client ──stdio──> server.py ──> service.py ──> SQLite (schem
 src/bonterra/   database.py  schema.sql  seed.sql  service.py  server.py
 scripts/        reset_database.py  demo_client.py
 tests/          test_requests.py  test_funding.py  test_authorization.py  test_concurrency.py
-                test_mcp.py  test_mcp_e2e.py
-docs/           specification, plan, traceability, AI workflow, limitations
+                test_database.py  test_mcp.py  test_mcp_e2e.py
+docs/           specification, plan, traceability, edge cases, AI workflow, limitations
 ```
 
 **Smaller than the suggested structure, on purpose.** The logic is about 150 lines, so `config`, `models`, `schemas`, `auth`, three service files and three tool files would mostly hold imports. Seeding is part of reset, because seeding a filled database can only fail.
