@@ -33,7 +33,7 @@ def approve(request_id):
 
 
 def reject(request_id):
-    return "harbor-manager", "reject_assistance_request", request_id
+    return "harbor-manager", "reject_assistance_request", request_id, "Not eligible"
 
 
 def test_ac8_competing_approvals_cannot_overspend(desk):

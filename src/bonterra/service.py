@@ -16,7 +16,7 @@ Role = Literal["case_worker", "program_manager", "finance"]
 Status = Literal["Pending", "Approved", "Rejected", "Paid"]
 RequestId = Annotated[StrictInt, Field(gt=0, lt=2**63)]  # 2**63 is SQLite's integer limit
 Cents = Annotated[StrictInt, Field(gt=0, lt=2**63, description="Whole US cents: $300.00 is 30000")]
-Purpose = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
 class Participant(TypedDict):
@@ -46,6 +46,7 @@ class Request(TypedDict):
     decided_at: str | None
     paid_by: str | None
     paid_at: str | None
+    reject_reason: str | None
 
 
 # Select exactly what the output schemas declare.
@@ -71,14 +72,21 @@ class Service:
             raise ServiceError(f"FORBIDDEN: this needs the {role} role.")
         return staff
 
-    def _move(self, request_id: int, role: Role, status: Status, step: Literal["decided", "paid"]) -> Request:
+    def _move(
+        self,
+        request_id: int,
+        role: Role,
+        status: Status,
+        step: Literal["decided", "paid"],
+        reject_reason: str | None = None,
+    ) -> Request:
         """Change a request's status in one atomic UPDATE, checked by the check_transition trigger."""
         staff = self.authorize(role)
         try:
             self.db.execute(
-                f"UPDATE assistance_requests SET status = ?, {step}_by = ?, {step}_at = CURRENT_TIMESTAMP"
-                " WHERE id = ? AND nonprofit_id = ?",
-                (status, staff["id"], request_id, staff["nonprofit_id"]),
+                f"UPDATE assistance_requests SET status = ?, reject_reason = ?, {step}_by = ?,"
+                f" {step}_at = CURRENT_TIMESTAMP WHERE id = ? AND nonprofit_id = ?",
+                (status, reject_reason, staff["id"], request_id, staff["nonprofit_id"]),
             )
         except sqlite3.IntegrityError as error:
             if error.sqlite_errorcode != sqlite3.SQLITE_CONSTRAINT_TRIGGER:
@@ -134,7 +142,7 @@ class Service:
         return request
 
     def create_assistance_request(
-        self, participant_id: str, fund_id: str, purpose: Purpose, amount_cents: Cents
+        self, participant_id: str, fund_id: str, purpose: ShortText, amount_cents: Cents
     ) -> Request:
         """Submit a request. It starts as Pending and reserves no money. Case workers only."""
         staff = self.authorize("case_worker")
@@ -155,9 +163,9 @@ class Service:
         """Approve a Pending request, reserving its full amount in the fund. Program managers only."""
         return self._move(request_id, "program_manager", "Approved", "decided")
 
-    def reject_assistance_request(self, request_id: RequestId) -> Request:
-        """Reject a Pending request. Funding is unchanged. Program managers only."""
-        return self._move(request_id, "program_manager", "Rejected", "decided")
+    def reject_assistance_request(self, request_id: RequestId, reason: ShortText) -> Request:
+        """Reject a Pending request and record why. Funding is unchanged. Program managers only."""
+        return self._move(request_id, "program_manager", "Rejected", "decided", reason)
 
     def record_payment(self, request_id: RequestId) -> Request:
         """Record the simulated full payment of an Approved request. Works once per request. Finance only."""

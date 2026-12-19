@@ -78,7 +78,10 @@ def test_every_tool_works_through_mcp(desk):
     second = call(desk.worker, "create_assistance_request", **GOOD)
     assert (first["status"], first["amount_cents"]) == ("Pending", 30_000)
     assert call(desk.manager, "approve_assistance_request", request_id=first["id"])["status"] == "Approved"
-    assert call(desk.manager, "reject_assistance_request", request_id=second["id"])["status"] == "Rejected"
+    rejected = call(
+        desk.manager, "reject_assistance_request", request_id=second["id"], reason=" Not eligible "
+    )
+    assert (rejected["status"], rejected["reject_reason"]) == ("Rejected", "Not eligible")
     assert call(desk.finance, "record_payment", request_id=first["id"])["status"] == "Paid"
     assert call(desk.finance, "get_assistance_request", request_id=first["id"])["paid_by"] == "harbor-finance"
     assert [r["id"] for r in call(desk.finance, "list_assistance_requests", status="Paid")["result"]] == [1]
@@ -103,6 +106,14 @@ def test_ac13_invalid_input_is_refused_and_named(desk, argument, value):
     text = error(desk.worker, "create_assistance_request", **{**GOOD, argument: value})
     assert text.startswith(f"INVALID_INPUT: {argument}: ")
     assert desk.rows() == []
+
+
+@pytest.mark.parametrize("reason", [{}, *({"reason": bad} for bad in ("", "   ", "x" * 201, None, 5))])
+def test_ac23_a_rejection_without_a_proper_reason_is_refused(desk, reason):
+    request_id = desk.request()
+    text = error(desk.manager, "reject_assistance_request", request_id=request_id, **reason)
+    assert text.startswith("INVALID_INPUT: reason: ")
+    assert desk.rows()[0]["status"] == "Pending"
 
 
 def test_ac13_missing_argument_bad_status_and_unknown_tool(desk):

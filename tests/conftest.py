@@ -24,7 +24,7 @@ class Desk:
         """Create a request, bring it to the given status, and return its id."""
         request_id = self.worker.create_assistance_request("part-harbor-1", fund, "May rent", cents)["id"]
         if status == "Rejected":
-            self.manager.reject_assistance_request(request_id)
+            self.manager.reject_assistance_request(request_id, "Not eligible")
         if status in ("Approved", "Paid"):
             self.manager.approve_assistance_request(request_id)
         if status == "Paid":

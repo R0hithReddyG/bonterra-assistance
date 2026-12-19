@@ -6,7 +6,7 @@ Requirements and acceptance criteria (AC) are defined in [specification.md](spec
 |---|---|---|
 | REQ-001 submit | `service.py` `create_assistance_request`; `schema.sql` `no_edits` | `test_ac1_new_request_is_pending_and_reserves_nothing`, `test_unknown_participant_or_fund_is_refused`, `test_simultaneous_submissions_are_all_stored`, `test_ac22_a_submitted_request_cannot_be_edited` |
 | REQ-002 approve, REQ-004 pay | `approve_assistance_request`, `record_payment`, `_move`; `schema.sql` `check_transition` | `test_ac2_ac3_approval_reserves_and_payment_does_not_reduce_available_again`, `test_decision_and_payment_record_who_did_them` |
-| REQ-003 reject | `reject_assistance_request`, `_move` | `test_ac4_rejection_leaves_funding_unchanged` |
+| REQ-003 reject, with a reason | `reject_assistance_request`, `_move`; `CHECK` on `reject_reason` in `schema.sql` | `test_ac4_rejection_leaves_funding_unchanged`, `test_ac23_every_role_can_read_why_a_request_was_rejected`, `test_ac23_the_database_ties_a_reason_to_every_rejection_and_nothing_else`, `test_ac23_a_rejection_without_a_proper_reason_is_refused` |
 | REQ-005 requests, REQ-007 lookups | the `get_` and `list_` methods | `test_ac10_every_role_can_read`, `test_every_tool_works_through_mcp` |
 | REQ-006 summaries | `get_funding_summary`; `schema.sql` `fund_summary` | `test_ac16_nonprofit_summary_is_the_sum_of_its_funds` |
 | FIN-001 no overspending | `schema.sql` `check_transition` | `test_ac6_ac7_fund_can_be_emptied_but_not_overspent`, `test_paid_money_still_counts_against_the_fund`, `test_pending_requests_may_exceed_the_fund_but_approvals_may_not`, `test_a_fund_with_no_allocation_approves_nothing`, `test_ac8_competing_approvals_cannot_overspend`, `test_ac8_two_300_dollar_requests_compete_for_500_dollars`, `test_ac8_competing_server_processes_cannot_overspend`, `test_simultaneous_approvals_all_succeed_when_there_is_enough_money` |
@@ -29,13 +29,13 @@ Windows 11, Python 3.12.10 and 3.13.14, `mcp` 1.30.0. Nothing failed or was skip
 | Test file | Passed |
 |---|---|
 | `test_funding.py` | 13 |
-| `test_requests.py` | 16 |
+| `test_requests.py` | 19 |
 | `test_concurrency.py` | 7 |
 | `test_authorization.py` | 11 |
 | `test_database.py` | 16 |
-| `test_mcp.py` | 32 |
+| `test_mcp.py` | 38 |
 | `test_mcp_e2e.py` (real stdio) | 9 |
-| **Total** | **104** |
+| **Total** | **113** |
 
 **Defects found and fixed along the way:** an unexpected constraint failure showed the client raw database text, and on Windows a reset failed while any server had the database open.
 

@@ -37,6 +37,8 @@ CREATE TABLE assistance_requests (
   decided_at TEXT,
   paid_by TEXT REFERENCES staff(id),
   paid_at TEXT,
+  reject_reason TEXT,
+  CHECK ((status = 'Rejected') = (reject_reason IS NOT NULL)),
   -- Matching on nonprofit_id too means a request can't use another nonprofit's participant or fund.
   FOREIGN KEY (participant_id, nonprofit_id) REFERENCES participants(id, nonprofit_id),
   FOREIGN KEY (fund_id, nonprofit_id) REFERENCES funds(id, nonprofit_id)
