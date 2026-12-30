@@ -1,14 +1,14 @@
 # Community Bridge: specification
 
-Version 2.2, 2026-12-20. The [original v1.0](history/specification-v1.0.md) was saved before any code was written; section 12 lists what changed and why. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
+Version 3.0, 2026-12-30. The [original v1.0](history/specification-v1.0.md) was saved before any code was written; section 12 lists what changed and why. Tasks, gates and AI delegation are in [implementation_plan.md](implementation_plan.md).
 
 ## 1. Purpose and scope
 
-Community Bridge pays for emergency rent, utilities and transportation from grant funds with fixed allocations. This headless MCP server replaces its spreadsheets, so staff always know how much of each fund is committed, paid and available.
+Community Bridge pays for emergency rent, utilities and transportation from grant funds with fixed allocations. This system replaces its spreadsheets, so staff always know how much of each fund is committed, paid and available. AI assistants reach it over MCP, and people through a web app. Both use the same tools and rules.
 
 **Users:** case workers submit requests for existing participants, program managers approve or reject them, and finance records the simulated payment. All three look up participants, funds, requests and summaries.
 
-**Not building:** any UI, real payments, OAuth, hosting, an AI agent, participant intake, partial payments, cancellations, refunds, or editing a request.
+**Not building:** real payments, OAuth, hosting, an AI agent, participant intake, partial payments, cancellations, refunds, or editing a request.
 
 ## 2. Requirements
 
@@ -21,6 +21,7 @@ Community Bridge pays for emergency rent, utilities and transportation from gran
 | REQ-005 | Staff retrieve requests and their statuses. |
 | REQ-006 | Staff retrieve funding summaries, for one fund or the whole nonprofit. |
 | REQ-007 | Staff look up participants and funds. |
+| REQ-008 | Staff see the history of their nonprofit's requests: every step, and every refused attempt. |
 | FIN-001 | A fund can never be overspent, even by competing approvals. |
 | FIN-002 | A repeated approval or payment has no second financial effect. |
 | FIN-003 | Money is exact, positive, whole US cents. No floating point. |
@@ -32,7 +33,11 @@ Community Bridge pays for emergency rent, utilities and transportation from gran
 | SEC-005 | Clients never see internal errors. |
 | NFR-001 | Data persists locally. Starting the server never creates, resets or erases it. |
 | NFR-002 | The server speaks MCP over stdio. Logs go to stderr only. |
+| WEB-001 | People sign in to the web app with a staff ID and password. A session ends at sign-out or after 8 hours. |
+| WEB-002 | The web app calls the MCP tools and has no business rules of its own. |
+| WEB-003 | Another web site cannot act through a signed-in person's browser. |
 | NFR-003 | Dependencies are pinned. Setup, reset, tests and demo are one command each. |
+| NFR-004 | An older database can be upgraded without losing its records. |
 
 ## 3. Request lifecycle
 
@@ -74,11 +79,15 @@ Approve, reject and pay are each **one SQL `UPDATE`**. A trigger inside it check
 | `staff` | `id` (the fixture identity), `nonprofit_id`, `name`, `role` |
 | `participants` | `id`, `nonprofit_id`, `name` |
 | `funds` | `id`, `nonprofit_id`, `name`, `allocation_cents` (>= 0) |
+| `logins` | `staff_id`, `password_hash` (salted scrypt) |
+| `sessions` | `token_hash`, `staff_id`, `expires_at` |
+| `refusals` | `at`, `nonprofit_id`, `staff_id`, `action`, `request_id`, `code` |
 | `assistance_requests` | `id`, `nonprofit_id`, `participant_id`, `fund_id`, `purpose`, `amount_cents` (> 0), `status`, `created_by/at`, `decided_by/at`, `reject_reason`, `paid_by/at` |
 
 - **Money** is `INTEGER` cents in `STRICT` tables, so SQLite itself refuses fractions.
 - **Ownership:** foreign keys on `(participant_id, nonprofit_id)` and `(fund_id, nonprofit_id)` make a request that mixes two nonprofits impossible to store.
 - **Reasons:** a `CHECK` makes `reject_reason` present on every Rejected request and absent on all others.
+- **History** is the view `activity`: the steps already stored on each request, plus `refusals`. Nothing is recorded twice.
 - **One copy of each rule:** the view `fund_summary` calculates balances, and the triggers `check_transition` and `no_edits` hold the lifecycle, overspending and no-editing rules.
 
 ## 8. MCP interface
@@ -90,16 +99,19 @@ Approve, reject and pay are each **one SQL `UPDATE`**. A trigger inside it check
 | `get_funding_summary` | any | `fund_id?` (omit for the whole nonprofit) | Funding | One balance, or the total |
 | `list_assistance_requests` | any | `status?` | Request list, newest first | Requests and their statuses |
 | `get_assistance_request` | any | `request_id` | Request | One request |
+| `list_activity` | any | `request_id?` | Activity list, newest first, at most 200 | Who did or tried what |
 | `create_assistance_request` | case_worker | `participant_id`, `fund_id`, `purpose`, `amount_cents` | Request | Adds a Pending request |
 | `approve_assistance_request` | program_manager | `request_id` | Request | Reserves the amount |
 | `reject_assistance_request` | program_manager | `request_id`, `reason` | Request | Closes it and keeps the reason; funding unchanged |
 | `record_payment` | finance | `request_id` | Request | Committed becomes paid |
 
-The first five change nothing and are marked read-only.
+The first six change nothing and are marked read-only.
 
 - **Participant:** `id, name`
 - **Funding:** `fund_id` (null for the whole nonprofit), `name, allocation_cents, committed_cents, paid_cents, available_cents`
 - **Request:** `id, participant_id, fund_id, purpose, amount_cents, status, created_by, created_at, decided_by, decided_at, paid_by, paid_at`, and `reject_reason` (null unless Rejected)
+
+- **Activity:** `at, staff_id, action` (submit, approve, reject or pay)`, request_id` (null for a refused submission)`, result` (`done` or the refusal code)
 
 Failure returns `isError: true` with the text `<CODE>: <message>`:
 
@@ -119,6 +131,13 @@ Failure returns `isError: true` with the text `<CODE>: <message>`:
 2. On **every call**, one function looks that ID up to get the role and nonprofit, and checks the role the tool needs.
 3. Every query on business records filters by that nonprofit.
 4. No tool takes a role, staff or nonprofit argument. Undeclared arguments are ignored.
+
+**Web app.** Step 1 becomes a sign-in; steps 2 to 4 are unchanged.
+
+- A correct password creates a random session token. The browser keeps it in a cookie that scripts cannot read, and the database keeps only its hash.
+- A wrong password and an unknown staff ID get the same answer. After 5 failures, that ID is refused for a minute.
+- Every change must come from the app's own address, and the page runs only its own scripts.
+- Refusals use the codes in section 8 with a matching HTTP status: 401, 403, 404, 409 (state or funds), 422 (input) or 500.
 
 ## 10. Acceptance criteria
 
@@ -149,10 +168,16 @@ Each has an automated test with the same number in its name. Every refused actio
 | AC21 | The change is saved but the response is lost, then retried | `INVALID_STATE` with the current status |
 | AC22 | Change a submitted request directly in the database | Refused |
 | AC23 | Reject with a reason; with none, a blank one, or over 200 characters | Every role can read the reason; otherwise `INVALID_INPUT`, still Pending |
+| AC24 | Submit, approve, pay, then try to pay again | The history shows three steps and one refusal; other nonprofits see none of it |
+| AC25 | Wrong password; unknown ID; right password after 5 failures | The same refusal for the first two; the third must wait |
+| AC26 | A call with no session, or after sign-out or expiry | 401; nothing changes |
+| AC27 | A change sent from another web site with a valid session | 403; nothing changes |
+| AC28 | AC1 to AC3 through the web app, and a wrong role | Same numbers; `FORBIDDEN` |
+| AC29 | Upgrade a v2.1 database that holds requests | All records and balances kept; a backup is left beside it |
 
 ## 11. Production security (proposal, not implemented)
 
-Today one fixture identity per server process comes from an environment variable. It identifies but does not authenticate. An HTTP-hosted server would be an OAuth resource server behind the existing provider and would never issue tokens:
+The web app authenticates with its own passwords. The MCP server takes one fixture identity per process from an environment variable, which identifies but does not authenticate. An HTTP-hosted MCP server would be an OAuth resource server behind the existing provider and would never issue tokens:
 
 1. On every request it verifies the bearer token's signature against the provider's published keys, and checks that `iss` is the provider, `aud` is this server, and the token has not expired. Any failure returns 401.
 2. The verified `iss` and `sub` select a row in `staff`, which holds the nonprofit and role. Permissions come from our database, not from token claims. No row means no access, and OAuth scopes can only narrow a role.
@@ -180,3 +205,4 @@ Today one fixture identity per server process comes from an environment variable
 | 2.0 | New IDs, tool and table names; participant search; nonprofit summary; two error codes. Written while v1.3 code existed, so it guided a rework | Full review against the assignment |
 | 2.1 | Repeats report the current status; the database refuses edits; unexpected constraint errors no longer reach the client; reset works while servers run | Found by an edge-case review |
 | 2.2 | A rejection must carry a reason (REQ-003, AC23). An existing database must be reset once, because there are no migrations | Requirement change: Q4 answered yes |
+| 3.0 | Web app with sign-in (WEB-001 to WEB-003); activity history (REQ-008); upgrade that keeps data (NFR-004) | The client wanted more than a headless server |
