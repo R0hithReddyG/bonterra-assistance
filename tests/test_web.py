@@ -90,6 +90,7 @@ def test_ac26_no_session_a_signed_out_one_or_an_expired_one_is_refused(desk, bro
     client.post("/api/sign-out", json={})
     reused = browser()
     reused.cookies.set(web.COOKIE, stolen)
+    assert reused.get("/api/me").status_code == 401  # sign-out ended the session, not only the cookie
     expired = browser("harbor-manager")
     desk.manager.db.execute("UPDATE sessions SET expires_at = 1")
     for visitor in (browser(), client, reused, expired):
@@ -108,7 +109,7 @@ def test_ac27_other_web_sites_cannot_act_for_a_signed_in_person(desk, browser, o
     assert desk.rows()[0]["status"] == "Pending"
 
 
-@pytest.mark.parametrize("body", [b"not json", b"[1]", b"\xff", b'"' + b"x" * 70_000 + b'"'])
+@pytest.mark.parametrize("body", [b"not json", b"[1]", b"\xff", b'{"x": "' + b"x" * 70_000 + b'"}'])
 def test_malformed_or_huge_messages_are_refused(browser, body):
     for path in ("/api/sign-in", "/api/tools/list_funds"):
         assert browser("harbor-manager").post(path, content=body).status_code == 422

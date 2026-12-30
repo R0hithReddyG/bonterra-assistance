@@ -1,6 +1,6 @@
 # AI workflow
 
-Claude Code wrote the specification, code, tests and documents, and ran the checks below. I directed it: I chose Python with SQL, had the code cut down, started each phase, and supplied the edge-case list. Prompts are quoted as typed.
+Claude Code wrote the specification, code, tests and documents, and ran the checks below. I directed it: I chose Python with SQL, had the code cut down, started each phase, supplied the edge-case list, and asked for the web app after client feedback. Prompts are quoted as typed.
 
 ## 1. Requirements: rules nobody needed
 
@@ -19,3 +19,4 @@ Claude Code wrote the specification, code, tests and documents, and ran the chec
 - **Prompt:** "Start Phase 4", whose brief says to keep protocol output separate from logging.
 - **AI suggestion:** a test that runs the real server and checks that stdout carries only protocol messages. It passed the first time.
 - **Check and change:** with the server changed on purpose to print to stdout, the test **still passed**, because Python was buffering the stray text. The test now runs the server unbuffered, and the same break fails it.
+- **It happened again in 3.0:** of 14 deliberate breaks to the new code, two passed unnoticed. The sign-out test had expired every session first, and the oversized message was also malformed. Both tests were fixed and now catch their break.

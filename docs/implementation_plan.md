@@ -1,6 +1,6 @@
 # Implementation plan
 
-This plan covered the rework from v1.3 to v2.0 of the [specification](specification.md). The edge-case review that led to v2.1 followed it.
+This plan covered the rework from v1.3 to v2.0 of the [specification](specification.md). The edge-case review (v2.1), the rejection reason (v2.2) and the web app (v3.0) followed it.
 
 ## Design decisions
 
@@ -10,7 +10,10 @@ This plan covered the rework from v1.3 to v2.0 of the [specification](specificat
 | Balances are a view, not stored counters | Nothing to keep in sync |
 | Service methods are registered directly as MCP tools | Each signature is written once, and `service.py` is tested without MCP |
 | One override in `server.py` maps every failure to an error code | No tool can leak an internal error |
-| Five small source files, no config, models or tools layers | The logic is about 150 lines; more files would mostly hold imports |
+| The web app calls the MCP tools inside its own process | A rule cannot differ between people and AI clients |
+| Plain JavaScript modules, no framework or build step | Four views and one form; nothing to install, and no packages to keep patched |
+| Sessions in the database, not signed tokens | Signing out really ends the session |
+| Small source files, no config, models or tools layers | More files would mostly hold imports |
 
 ## Tasks
 
@@ -21,8 +24,11 @@ This plan covered the rework from v1.3 to v2.0 of the [specification](specificat
 | 3 | Server, error codes, startup checks; tests AC13–AC15 | 2 | An MCP client calls all 9 tools; breaking each rule in a copy fails a test |
 | 4 | Demo client; tests AC17, AC18 and a race between server processes | 3 | Full suite passes over stdio |
 | 5 | README, traceability, AI workflow, limitations | 4 | README steps work from a clean copy |
+| 6 | History, refused attempts, upgrade; tests AC24, AC29 | 5 | A copy of a real v2.1 database upgrades with equal balances |
+| 7 | Sign-in and web server; tests AC25–AC28 | 6 | Breaking each security rule in a copy fails a test |
+| 8 | The page | 7 | Every role's work done in a browser: light, dark, phone width, keyboard |
 
-All gates passed; see the [results](requirement_traceability.md#results-2026-12-20).
+All gates passed; see the [results](requirement_traceability.md#results-2026-12-30).
 
 ## Delegating to an AI coding agent
 

@@ -1,7 +1,9 @@
-# Community Bridge: emergency assistance funding over MCP
+# Community Bridge: emergency assistance funding
 
-A headless MCP server that tracks assistance requests and fund balances for two fictional nonprofits.
-Python, SQLite and the official MCP SDK. All data is synthetic.
+Tracks assistance requests and fund balances for two fictional nonprofits. People use a web app and AI assistants use MCP, and both go through the same tools and rules.
+Python, SQLite, the official MCP SDK, and plain HTML, CSS and JavaScript. All data is synthetic.
+
+![The program manager's work page: requests waiting for a decision, and how much each fund has left](docs/images/manager.jpg)
 
 | Document | What it covers |
 |---|---|
@@ -22,7 +24,7 @@ Claude Desktop)                           error codes   role checks    money rul
 ```
 
 1. **Start.** The client launches `python -m bonterra.server`, with `COMMUNITY_BRIDGE_USER` saying which staff member it acts for.
-2. **Discover.** `tools/list` returns nine tools with descriptions and input and output schemas. The SDK builds them from the methods in `service.py`.
+2. **Discover.** `tools/list` returns ten tools with descriptions and input and output schemas. The SDK builds them from the methods in `service.py`.
 3. **Call.** The AI picks a tool and the client sends `tools/call`. Arguments are checked against the schema before the method runs.
 4. **Answer.** Success returns structured data. A refusal returns `isError: true` with a code and a reason.
 
@@ -57,7 +59,21 @@ py -3.12 -m venv .venv
 
 The last command erases everything in `data/community-bridge.db` and rebuilds it with sample data. Starting the server never does this.
 
-## Demonstrate
+Already have an older database? This updates it instead, keeps your records and leaves a backup beside it:
+
+```powershell
+.venv\Scripts\python scripts\upgrade_database.py
+```
+
+## Use the web app
+
+```powershell
+.venv\Scripts\python -m bonterra.web
+```
+
+Open http://127.0.0.1:8750 and sign in with a staff ID from the [table below](#connect-an-ai-application). Every demo password is `community-demo`. To see a request through, sign in as `harbor-caseworker` and submit it, then as `harbor-manager` and approve it, then as `harbor-finance` and pay it.
+
+## Demonstrate MCP
 
 ```powershell
 .venv\Scripts\python scripts\demo_client.py
@@ -71,7 +87,11 @@ An MCP client discovers the tools, then submits, approves and pays a $300 reques
 .venv\Scripts\python -m pytest
 ```
 
-Tests use temporary databases, never the one in `data/`.
+```powershell
+node --test "tests/web/*.test.js"
+```
+
+The second needs Node 22 and covers the page's money and CSV functions. Tests use temporary databases, never the one in `data/`. GitHub runs all of them on Windows and Linux at every push.
 
 ## Connect an AI application
 
@@ -103,6 +123,8 @@ You do not start the server yourself; the MCP client does. Example configuration
 | File | What it holds |
 |---|---|
 | [schema.sql](src/bonterra/schema.sql) | Tables, the balance view, and the trigger with the lifecycle and money rules |
-| [service.py](src/bonterra/service.py) | The nine operations, with identity, role and nonprofit checks |
+| [service.py](src/bonterra/service.py) | The ten operations, with identity, role and nonprofit checks |
 | [server.py](src/bonterra/server.py) | MCP tools, error codes, startup |
-| [database.py](src/bonterra/database.py), [seed.sql](src/bonterra/seed.sql) | Connection, reset and sample data |
+| [web.py](src/bonterra/web.py) | Web app server: sign-in, sessions, and the same tools over HTTP |
+| [web_app/](src/bonterra/web_app) | The page: HTML, CSS and JavaScript, with no build step |
+| [database.py](src/bonterra/database.py), [seed.sql](src/bonterra/seed.sql) | Connection, reset, upgrade and sample data |
