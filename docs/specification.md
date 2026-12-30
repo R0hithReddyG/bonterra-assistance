@@ -111,7 +111,7 @@ The first six change nothing and are marked read-only.
 - **Funding:** `fund_id` (null for the whole nonprofit), `name, allocation_cents, committed_cents, paid_cents, available_cents`
 - **Request:** `id, participant_id, fund_id, purpose, amount_cents, status, created_by, created_at, decided_by, decided_at, paid_by, paid_at`, and `reject_reason` (null unless Rejected)
 
-- **Activity:** `at, staff_id, action` (submit, approve, reject or pay)`, request_id` (null for a refused submission)`, result` (`done` or the refusal code)
+- **Activity:** `at, staff_id, action, request_id, result`. The action is submit, approve, reject or pay. The result is `done` or the refusal code. `request_id` is null for a refused submission.
 
 Failure returns `isError: true` with the text `<CODE>: <message>`:
 
@@ -205,4 +205,4 @@ The web app authenticates with its own passwords. The MCP server takes one fixtu
 | 2.0 | New IDs, tool and table names; participant search; nonprofit summary; two error codes. Written while v1.3 code existed, so it guided a rework | Full review against the assignment |
 | 2.1 | Repeats report the current status; the database refuses edits; unexpected constraint errors no longer reach the client; reset works while servers run | Found by an edge-case review |
 | 2.2 | A rejection must carry a reason (REQ-003, AC23). An existing database must be reset once, because there are no migrations | Requirement change: Q4 answered yes |
-| 3.0 | Web app with sign-in (WEB-001 to WEB-003); activity history (REQ-008); upgrade that keeps data (NFR-004) | The client wanted more than a headless server |
+| 3.0 | Web app with sign-in (WEB-001 to WEB-003); activity history (REQ-008); upgrade that keeps data (NFR-004) | Client feedback: they did not like the first version |

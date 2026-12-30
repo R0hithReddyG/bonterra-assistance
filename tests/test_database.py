@@ -7,7 +7,7 @@ import sys
 import pytest
 from test_mcp import call, error
 
-from bonterra.database import connect, reset
+from bonterra.database import connect, reset, upgrade
 from bonterra.service import Service
 
 STEPS = [  # (status before, who acts, tool, status after, balance after)
@@ -98,6 +98,41 @@ def test_reset_restores_the_sample_data_even_while_servers_are_connected(desk):
     for staff in (desk.manager, desk.login("harbor-finance")):  # connected before, and after
         assert staff.list_assistance_requests() == []
         assert staff.get_funding_summary()["available_cents"] == 1_050_000
+
+
+OLD_TABLES = """
+DROP VIEW activity; DROP TABLE refusals; DROP TABLE sessions; DROP TABLE logins;
+CREATE TABLE plain AS SELECT * FROM assistance_requests;
+ALTER TABLE plain DROP COLUMN reject_reason;
+PRAGMA foreign_keys = OFF; DROP VIEW fund_summary; DROP TABLE assistance_requests;
+ALTER TABLE plain RENAME TO assistance_requests;
+"""
+
+
+def test_ac29_upgrade_keeps_every_record_and_leaves_a_backup(desk):
+    for status in ("Pending", "Approved", "Rejected", "Paid"):
+        desk.request(status)
+    rows, money = desk.rows(), desk.balance()
+    desk.manager.db.executescript(OLD_TABLES)  # what a v2.1 database held
+    backup = upgrade(desk.path)
+    expected = [
+        {**row, "reject_reason": "No reason recorded" if row["reject_reason"] else None} for row in rows
+    ]
+    manager = desk.login("harbor-manager")
+    assert manager.db.execute("SELECT * FROM assistance_requests").fetchall() == expected
+    assert desk.balance() == money
+    assert manager.approve_assistance_request(1)["status"] == "Approved"
+    assert backup.exists()
+    assert upgrade(desk.path) is None  # a second run does nothing
+    assert len(desk.rows()) == 4
+
+
+def test_ac29_upgrade_never_overwrites_an_earlier_backup(desk):
+    desk.manager.db.execute("DROP TABLE sessions")
+    desk.path.with_name("test.before-upgrade.db").write_text("precious")
+    with pytest.raises(FileExistsError):
+        upgrade(desk.path)
+    assert desk.path.with_name("test.before-upgrade.db").read_text() == "precious"
 
 
 def test_reset_repairs_a_damaged_database_file(desk, tmp_path):

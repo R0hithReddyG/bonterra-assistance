@@ -47,6 +47,7 @@ def build_server(service: Service) -> Server:
         service.get_funding_summary,
         service.list_assistance_requests,
         service.get_assistance_request,
+        service.list_activity,
     )
     writes = (
         service.create_assistance_request,

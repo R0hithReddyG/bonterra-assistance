@@ -75,3 +75,33 @@ CREATE TRIGGER no_edits BEFORE UPDATE OF
 BEGIN
   SELECT RAISE(ABORT, 'INVALID_STATE: a submitted request cannot be edited.');
 END;
+
+-- Refused attempts. Steps that worked are already on the request itself.
+CREATE TABLE refusals (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  nonprofit_id TEXT NOT NULL REFERENCES nonprofits(id),
+  staff_id TEXT NOT NULL REFERENCES staff(id),
+  action TEXT NOT NULL CHECK (action IN ('submit', 'approve', 'reject', 'pay')),
+  request_id INTEGER, -- as typed by the caller, so it may not exist
+  code TEXT NOT NULL
+) STRICT;
+
+CREATE VIEW activity AS
+SELECT nonprofit_id, created_at AS at, 1 AS step, created_by AS staff_id, 'submit' AS action, id AS request_id, 'done' AS result
+  FROM assistance_requests
+UNION ALL
+SELECT nonprofit_id, decided_at, 2, decided_by, iif(status = 'Rejected', 'reject', 'approve'), id, 'done'
+  FROM assistance_requests WHERE decided_at IS NOT NULL
+UNION ALL
+SELECT nonprofit_id, paid_at, 3, paid_by, 'pay', id, 'done' FROM assistance_requests WHERE paid_at IS NOT NULL
+UNION ALL
+SELECT nonprofit_id, at, 3 + id, staff_id, action, request_id, code FROM refusals;
+
+-- Web app sign-in. The MCP server does not use these.
+CREATE TABLE logins (staff_id TEXT PRIMARY KEY REFERENCES staff(id), password_hash TEXT NOT NULL) STRICT;
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,
+  staff_id TEXT NOT NULL REFERENCES staff(id),
+  expires_at INTEGER NOT NULL -- Unix seconds
+) STRICT;

@@ -54,6 +54,25 @@ def test_ac23_the_database_ties_a_reason_to_every_rejection_and_nothing_else(des
     assert desk.rows()[0]["status"] == "Pending"
 
 
+def test_ac24_history_shows_every_step_and_every_refused_attempt(desk):
+    request_id = desk.request("Paid")
+    with desk.refused("INVALID_STATE"):
+        desk.finance.record_payment(request_id)
+    with desk.refused("FORBIDDEN"):
+        desk.finance.create_assistance_request("part-harbor-1", "fund-harbor-rent", "x", 1)
+    with desk.refused("NOT_FOUND"):
+        desk.manager.approve_assistance_request(999)
+    history = [(a["staff_id"], a["action"], a["result"]) for a in desk.worker.list_activity(request_id)]
+    assert sorted(history) == [
+        ("harbor-caseworker", "submit", "done"),
+        ("harbor-finance", "pay", "INVALID_STATE"),
+        ("harbor-finance", "pay", "done"),
+        ("harbor-manager", "approve", "done"),
+    ]
+    assert len(desk.worker.list_activity()) == 6
+    assert desk.login("river-manager").list_activity() == []
+
+
 def test_decision_and_payment_record_who_did_them(desk):
     request = desk.worker.get_assistance_request(desk.request("Paid"))
     assert (request["decided_by"], request["paid_by"]) == ("harbor-manager", "harbor-finance")

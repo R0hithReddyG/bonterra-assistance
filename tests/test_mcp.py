@@ -25,6 +25,7 @@ READS = {
     "get_funding_summary",
     "list_assistance_requests",
     "get_assistance_request",
+    "list_activity",
 }
 GOOD = {
     "participant_id": "part-harbor-1",

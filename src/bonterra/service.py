@@ -5,6 +5,7 @@ output schema, the docstring is the description. Lifecycle and money rules are i
 """
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
@@ -14,6 +15,7 @@ from bonterra.database import connect
 
 Role = Literal["case_worker", "program_manager", "finance"]
 Status = Literal["Pending", "Approved", "Rejected", "Paid"]
+Action = Literal["submit", "approve", "reject", "pay"]
 RequestId = Annotated[StrictInt, Field(gt=0, lt=2**63)]  # 2**63 is SQLite's integer limit
 Cents = Annotated[StrictInt, Field(gt=0, lt=2**63, description="Whole US cents: $300.00 is 30000")]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -49,9 +51,18 @@ class Request(TypedDict):
     reject_reason: str | None
 
 
+class Activity(TypedDict):
+    at: str
+    staff_id: str
+    action: Action
+    request_id: int | None
+    result: str
+
+
 # Select exactly what the output schemas declare.
 FUNDING_COLUMNS = ", ".join(Funding.__annotations__)
 REQUEST_COLUMNS = ", ".join(Request.__annotations__)
+ACTIVITY_COLUMNS = ", ".join(Activity.__annotations__)
 
 
 class ServiceError(Exception):
@@ -71,6 +82,19 @@ class Service:
         if role and staff["role"] != role:
             raise ServiceError(f"FORBIDDEN: this needs the {role} role.")
         return staff
+
+    @contextmanager
+    def _refusals_recorded(self, action: Action, request_id: int | None = None):
+        """Keep a record of every attempt that is refused, then refuse it as usual."""
+        try:
+            yield
+        except ServiceError as refusal:
+            self.db.execute(
+                "INSERT INTO refusals (nonprofit_id, staff_id, action, request_id, code)"
+                " SELECT nonprofit_id, id, ?, ?, ? FROM staff WHERE id = ?",
+                (action, request_id, str(refusal).split(":")[0], self.staff_id),
+            )
+            raise
 
     def _move(
         self,
@@ -122,6 +146,14 @@ class Service:
                 return fund
         raise ServiceError("NOT_FOUND: no such fund.")
 
+    def list_activity(self, request_id: RequestId | None = None) -> list[Activity]:
+        """List who did or tried what, newest first, for one request or all of them. At most 200. Any role."""
+        return self.db.execute(
+            f"SELECT {ACTIVITY_COLUMNS} FROM activity WHERE nonprofit_id = ? AND (? IS NULL OR request_id = ?)"
+            " ORDER BY at DESC, step DESC LIMIT 200",
+            (self.authorize()["nonprofit_id"], request_id, request_id),
+        ).fetchall()
+
     def list_assistance_requests(self, status: Status | None = None) -> list[Request]:
         """List your nonprofit's requests, newest first, optionally only those with one status. Any role."""
         # shortcut: returns every match, add paging when a nonprofit has thousands of requests
@@ -145,6 +177,10 @@ class Service:
         self, participant_id: str, fund_id: str, purpose: ShortText, amount_cents: Cents
     ) -> Request:
         """Submit a request. It starts as Pending and reserves no money. Case workers only."""
+        with self._refusals_recorded("submit"):
+            return self._create(participant_id, fund_id, purpose, amount_cents)
+
+    def _create(self, participant_id: str, fund_id: str, purpose: str, amount_cents: int) -> Request:
         staff = self.authorize("case_worker")
         try:
             new = self.db.execute(
@@ -161,12 +197,15 @@ class Service:
 
     def approve_assistance_request(self, request_id: RequestId) -> Request:
         """Approve a Pending request, reserving its full amount in the fund. Program managers only."""
-        return self._move(request_id, "program_manager", "Approved", "decided")
+        with self._refusals_recorded("approve", request_id):
+            return self._move(request_id, "program_manager", "Approved", "decided")
 
     def reject_assistance_request(self, request_id: RequestId, reason: ShortText) -> Request:
         """Reject a Pending request and record why. Funding is unchanged. Program managers only."""
-        return self._move(request_id, "program_manager", "Rejected", "decided", reason)
+        with self._refusals_recorded("reject", request_id):
+            return self._move(request_id, "program_manager", "Rejected", "decided", reason)
 
     def record_payment(self, request_id: RequestId) -> Request:
         """Record the simulated full payment of an Approved request. Works once per request. Finance only."""
-        return self._move(request_id, "finance", "Paid", "paid")
+        with self._refusals_recorded("pay", request_id):
+            return self._move(request_id, "finance", "Paid", "paid")
