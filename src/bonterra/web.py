@@ -98,14 +98,14 @@ async def sign_in(request: Request) -> Response:
     body = await request.json()
     staff_id, password = body.get("staff_id"), body.get("password")
     if not (isinstance(staff_id, str) and isinstance(password, str)):
-        return refusal("INVALID_INPUT: a staff ID and password are needed.")
+        return refusal("INVALID_INPUT: A staff ID and password are needed.")
     recent = [at for at in failures.get(staff_id, []) if at > time.monotonic() - LOCKOUT_SECONDS]
     if len(recent) >= MAX_FAILURES:
-        return refusal("UNAUTHENTICATED: too many tries. Wait a minute, then try again.")
+        return refusal("UNAUTHENTICATED: Too many tries. Wait a minute, then try again.")
     token = await run_in_threadpool(start_session, staff_id, password)
     if not token:
         failures[staff_id] = [*recent, time.monotonic()]
-        return refusal("UNAUTHENTICATED: that staff ID and password do not match.")
+        return refusal("UNAUTHENTICATED: That staff ID and password do not match.")
     failures.pop(staff_id, None)
     response = JSONResponse({})
     response.set_cookie(
@@ -133,7 +133,7 @@ def me(request: Request) -> Response:
     """Who is signed in, with the names of their colleagues, so the page can show names instead of IDs."""
     person = signed_in(request.cookies.get(COOKIE))
     if not person:
-        return refusal("UNAUTHENTICATED: please sign in.")
+        return refusal("UNAUTHENTICATED: Please sign in.")
     with closing(connect(DB_PATH)) as db:
         staff = db.execute("SELECT id, name FROM staff WHERE nonprofit_id = ?", (person.pop("nonprofit_id"),))
         return JSONResponse({**person, "colleagues": {row["id"]: row["name"] for row in staff}})
@@ -153,7 +153,7 @@ def run_tool(staff_id: str, tool: str, arguments: dict) -> Response:
 async def call_tool(request: Request) -> Response:
     person = await run_in_threadpool(signed_in, request.cookies.get(COOKIE))
     if not person:
-        return refusal("UNAUTHENTICATED: please sign in.")
+        return refusal("UNAUTHENTICATED: Please sign in.")
     return await run_in_threadpool(run_tool, person["id"], request.path_params["tool"], await request.json())
 
 
@@ -188,15 +188,15 @@ class Guard:
 
     async def problem(self, request: Request) -> Response | None:
         if urlsplit(request.headers.get("origin", "")).netloc != request.headers.get("host"):
-            return refusal("FORBIDDEN: this did not come from the app's own page.")
+            return refusal("FORBIDDEN: This did not come from the app's own page.")
         size = request.headers.get("content-length", "")
         if not size.isdigit() or int(size) > MAX_BODY:
-            return refusal("INVALID_INPUT: the message is too large.")
+            return refusal("INVALID_INPUT: The message is too large.")
         try:
             valid = isinstance(json.loads(await request.body()), dict)
         except ValueError:
             valid = False
-        return None if valid else refusal("INVALID_INPUT: the message is not a JSON object.")
+        return None if valid else refusal("INVALID_INPUT: The message is not a JSON object.")
 
 
 app = Starlette(

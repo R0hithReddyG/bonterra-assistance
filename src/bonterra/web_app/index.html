@@ -1,1 +1,64 @@
-<!doctype html><title>Community Bridge</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Community Bridge</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<noscript>Community Bridge needs JavaScript. Please turn it on and reload.</noscript>
+
+<main id="sign-in" hidden>
+  <div class="pad">
+    <form>
+      <h1>Community Bridge</h1>
+      <p>Emergency help with rent, utilities and transport, and the funds that pay for it.</p>
+      <p class="notice error" role="alert" hidden></p>
+      <label>Staff ID <input name="staff_id" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Sign in</button>
+      <details>
+        <summary>Demo accounts</summary>
+        <p>All data is fictional. Every password is <strong>community-demo</strong>.</p>
+        <table>
+          <tr><td></td><th scope="col">Harbor Light</th><th scope="col">Riverside</th></tr>
+          <tr><th scope="row">Case worker</th><td>harbor-caseworker</td><td>river-caseworker</td></tr>
+          <tr><th scope="row">Manager</th><td>harbor-manager</td><td>river-manager</td></tr>
+          <tr><th scope="row">Finance</th><td>harbor-finance</td><td>river-finance</td></tr>
+        </table>
+      </details>
+    </form>
+  </div>
+</main>
+
+<div id="app" hidden>
+  <a class="skip" href="#content">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <strong>Community Bridge</strong><span id="nonprofit"></span>
+      <span id="person"></span><button id="sign-out">Sign out</button>
+    </div>
+    <nav class="wrap tabs" aria-label="Main">
+      <a href="#/">Work</a><a href="#/requests">Requests</a><a href="#/funds">Funds</a><a href="#/activity">Activity</a>
+    </nav>
+    <div class="stub"><div class="wrap"><h1 tabindex="-1"></h1></div></div>
+  </header>
+  <main class="wrap" id="content" tabindex="-1">
+    <p id="notice" class="notice" role="status" tabindex="-1" hidden></p>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog aria-labelledby="question">
+  <form method="dialog">
+    <h2 id="question"></h2>
+    <p></p>
+    <label hidden>Reason, shown to all staff <input name="reason" maxlength="200" pattern=".*\S.*" title="Say why" autocomplete="off"></label>
+    <div class="actions"><button value="" formnovalidate>Go back</button><button class="primary" value="yes"></button></div>
+  </form>
+</dialog>
+</body>
+</html>
