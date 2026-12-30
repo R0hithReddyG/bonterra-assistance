@@ -1,9 +1,9 @@
 [project]
 name = "bonterra"
-version = "2.0.0"
-description = "Community Bridge emergency assistance funding: an MCP server"
+version = "3.0.0"
+description = "Community Bridge emergency assistance funding: an MCP server and web app"
 requires-python = ">=3.12"
-dependencies = ["mcp==1.30.0"]
+dependencies = ["mcp==1.30.0", "starlette==1.11.2", "uvicorn==0.58.0"]
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.8"]
@@ -22,3 +22,6 @@ include = ["src/**/*.py", "scripts/**/*.py", "tests/**/*.py"]
 
 [tool.ruff.lint]
 extend-select = ["I", "B", "UP"]
+
+[tool.setuptools.package-data]
+bonterra = ["*.sql", "web_app/**"]
