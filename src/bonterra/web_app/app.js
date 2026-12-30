@@ -28,6 +28,7 @@ const $ = (selector) => document.querySelector(selector);
 const dialog = $("dialog");
 let me; // who is signed in
 let data; // what the server last said: people, funds, requests, activity
+let offline = false; // whether the last refresh failed, so that is said once and cleared when it works again
 let filter = { text: "", status: "" };
 
 /** Build an element. Children go in as text, never as HTML, so nothing typed into a request can run here. */
@@ -51,12 +52,12 @@ async function load() {
   return { people, funds, requests, activity };
 }
 
-function say(text, error = false) {
+function say(text, error = false, focus = true) {
   const notice = $("#notice");
   notice.textContent = text;
   notice.classList.toggle("error", error);
   notice.hidden = !text;
-  if (text) notice.focus();
+  if (text && focus) notice.focus();
 }
 
 /** Do one thing, show what the server now holds either way, then say what happened. */
@@ -77,10 +78,10 @@ async function act(name, args, done) {
   return !refusal;
 }
 
-function report(error) {
+function report(error, focus) {
   if (error.code === "UNAUTHENTICATED") showSignIn("Your session has ended. Please sign in again.");
   else if (error instanceof api.Refusal) say(error.message, true);
-  else say("Cannot reach Community Bridge. Check your connection, then reload the page to see what was saved.", true);
+  else say("Cannot reach Community Bridge. Check your connection, then reload the page to see what was saved.", true, focus);
   return false;
 }
 
@@ -89,11 +90,14 @@ async function refresh() {
   if (!me || document.hidden || dialog.open) return;
   try {
     const latest = await load();
+    if (offline) say("");
+    offline = false;
     if (!me || dialog.open || JSON.stringify(latest) === JSON.stringify(data)) return;
     data = latest;
     draw();
   } catch (error) {
-    report(error);
+    if (!offline) report(error, false);
+    offline = !(error instanceof api.Refusal);
   }
 }
 
