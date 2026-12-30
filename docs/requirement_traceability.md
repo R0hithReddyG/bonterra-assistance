@@ -29,7 +29,7 @@ Requirements and acceptance criteria (AC) are defined in [specification.md](spec
 
 ## Results, 2026-12-30
 
-Windows 11, Python 3.12.10, `mcp` 1.30.0. Nothing failed or was skipped, and Ruff is clean.
+Windows 11 with Python 3.12.10, and [on GitHub](https://github.com/R0hithReddyG/bonterra-assistance/actions) Windows and Ubuntu with Python 3.12 and 3.13. Nothing failed or was skipped, and Ruff is clean.
 
 | Test file | Passed |
 |---|---|
@@ -47,7 +47,7 @@ The page's money and CSV functions have 4 more tests in `tests/web/format.test.j
 
 **Defects found and fixed along the way:** an unexpected constraint failure showed the client raw database text, and on Windows a reset failed while any server had the database open. In the page, an automatic refresh took the keyboard away from someone typing.
 
-**Not run:** a real AI client such as Claude Desktop, macOS or Linux, load, a full disk or power loss.
+**Not run:** a real AI client such as Claude Desktop, macOS, load, a full disk or power loss.
 
 ## Competing approvals
 
